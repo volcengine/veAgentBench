@@ -3,6 +3,15 @@ from .multi_turn_utils import (
     is_empty_execute_response,
 )
 
+def _missing_turn(turn_index: int) -> dict:
+    return {
+        "valid": False,
+        "error_type": "multi_turn:missing_turn",
+        "error_message": f"Model response missing for turn {turn_index}",
+        "details": {"missing_turn_index": turn_index},
+    }
+
+
 #### Main functions ####
 
 
@@ -26,6 +35,8 @@ def multi_turn_checker(
     for turn_index, single_turn_ground_truth_list in enumerate(
         multi_turn_ground_truth_list
     ):
+        if turn_index >= len(multi_turn_model_result_list_decoded):
+            return _missing_turn(turn_index)
         single_turn_model_response_list = multi_turn_model_result_list_decoded[turn_index]
 
         # Note that we combine all the sub-step results into a single list, for easier comparison
@@ -138,6 +149,8 @@ def multi_turn_irrelevance_checker(
     for turn_index, single_turn_ground_truth_list in enumerate(
         multi_turn_ground_truth_list
     ):
+        if turn_index >= len(multi_turn_model_result_list_decoded):
+            return _missing_turn(turn_index)
         single_turn_model_response_list = multi_turn_model_result_list_decoded[turn_index]
         if len(single_turn_ground_truth_list) == 0:
             if is_empty_execute_response(single_turn_model_response_list):
