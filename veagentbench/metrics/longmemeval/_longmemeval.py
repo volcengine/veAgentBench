@@ -197,12 +197,11 @@ class LongMemEvalMetric(BaseMetric):
         model_response: str
     ) -> LongMemEvalEvaluationOutput:
         """Evaluate a single response using the new LLM scoring methodology."""
-        # Use the new evaluation prompt
-        prompt = LongMemEvalTemplate.get_evaluation_prompt(
-            task_type, question, correct_answer, model_response
-        )
-        
-        if self.evaluation_client:
+        abstention = '_abs' in question or task_type.endswith('-abs')
+        if getattr(self, 'evaluation_client', None):
+            prompt = LongMemEvalTemplate.get_anscheck_prompt(
+                task_type, question, correct_answer, model_response, abstention
+            )
             # Use OpenAI API for evaluation
             kwargs = {
                 'model': self.evaluation_model_name,
@@ -225,7 +224,9 @@ class LongMemEvalMetric(BaseMetric):
                 explanation=explanation
             )
         else:
-            # Use the provided model for evaluation
+            prompt = LongMemEvalTemplate.generate_evaluation(
+                task_type, question, correct_answer, model_response, abstention
+            )
             if self.using_native_model:
                 res, cost = self.model.generate(
                     prompt, schema=LongMemEvalEvaluationOutput
@@ -249,7 +250,12 @@ class LongMemEvalMetric(BaseMetric):
     def _parse_llm_evaluation(self, eval_response: str) -> tuple[bool, str]:
         """Parse LLM evaluation response to extract CORRECT/WRONG and explanation."""
         eval_response = eval_response.strip().lower()
-        
+
+        # get_anscheck_prompt requests a yes/no verdict.
+        verdict = eval_response.rstrip('.')
+        if verdict in ('yes', 'no'):
+            return verdict == 'yes', eval_response
+
         # Extract explanation (everything before CORRECT/WRONG)
         lines = eval_response.split('\n')
         explanation_lines = []
